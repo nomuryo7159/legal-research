@@ -161,7 +161,7 @@ Codexは4つのサブエージェントを順番に実行します。
 
 ### output/03_sources.md：法源調査
 
-各論点に関連する条文・判例・ガイドライン・行政資料の調査結果です。引用元が明示されています。
+各論点に関連する条文・判例・ガイドライン・行政資料の調査結果です。法源ごとに出典URL・確認日・確認状況（原文確認済み／二次資料のみ／未確認）が記載されます。判例・告示・ガイドラインは、Legal Leapと、裁判所・所管官庁の公式サイトのWeb検索で確認します。Legal Leapが使えない場合はWeb検索だけで調べます。検索語は外部サービスに送信されるため、案件の固有情報は使わない指示にしています。
 
 ### output/04_analysis.md：リスク分析
 
@@ -178,8 +178,10 @@ legal-research/
 ├── README.md                  # このファイル
 ├── .claude/
 │   ├── skills/
-│   │   └── legal-research-flow/
-│   │       └── SKILL.md       # Claude Code用の調査フロー
+│   │   ├── legal-research-flow/
+│   │   │   └── SKILL.md       # Claude Code用の調査フロー
+│   │   └── wiki-feedback/
+│   │       └── SKILL.md       # 匿名化してwikiに残す手順
 │   └── agents/
 │       ├── fact-structuring.md   # 事実整理エージェントの定義
 │       ├── issue-spotting.md     # 論点抽出エージェントの定義
@@ -187,8 +189,10 @@ legal-research/
 │       └── legal-analysis.md     # リスク分析エージェントの定義
 ├── .agents/
 │   └── skills/
-│       └── legal-research-flow/
-│           └── SKILL.md       # Codex用の調査フロー
+│       ├── legal-research-flow/
+│       │   └── SKILL.md       # Codex用の調査フロー
+│       └── wiki-feedback/
+│           └── SKILL.md       # 匿名化してwikiに残す手順（Codex用）
 ├── .codex/
 │   └── agents/
 │       ├── fact-structuring.toml
@@ -206,6 +210,7 @@ legal-research/
 
 ## 注意事項
 
-- 新しいリサーチを開始すると、前回の `output/` フォルダは自動的に削除されます
+- 新しいリサーチを開始すると、前回の `output/` フォルダは削除されます。wikiへの還流が済んでいない成果物が残っている場合は、削除前に確認します
+- 「wikiに残して」と依頼すると、再利用できる知見を匿名化した下書き（`output/05_wiki_note.md`）を作り、承認後にObsidian wikiの `raw/` へ保存します
 - 過去のレポートを保存したい場合は、実行前に `output/` フォルダを別の場所にコピーしてください
 - 本システムの出力はリサーチ補助を目的としており、最終的な法的判断は必ず弁護士等の専門家に確認してください
