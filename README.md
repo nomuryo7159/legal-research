@@ -47,7 +47,23 @@ uv sync
 
 `uv.lock` の内容をもとに仮想環境（`.venv/`）が自動作成され、依存パッケージ（`requests` 等）がインストールされます。
 
-### 3. 動作確認
+### 3. 法令・判例の検索サービスの接続
+
+法源調査では、次の MCP サーバーを使います。設定はこのリポジトリに含まれていないため、利用者ごとに Claude Code または Codex へ登録してください。
+
+| サーバー名 | 用途 | 提供形態 |
+| ---------- | ---- | -------- |
+| `labor-law` | 労働法令・通達、一般法令の条文 | npm パッケージ `labor-law-mcp` |
+| `tax-law` | 税法令・通達・裁決事例 | npm パッケージ `tax-law-mcp` |
+| `hourei` | 法令本文の補助的な取得 | npm パッケージ `hourei-mcp-server` |
+| Legal Leap（Codex では `seishorei`） | 裁判例の書誌、告示・ガイドライン | 外部サービス（アカウントが必要。無料枠には回数の上限があります） |
+
+- npm パッケージは `npx -y <パッケージ名>` で起動するため、Node.js が必要です。エージェント定義がサーバー名を参照するので、表の名前で登録してください。
+- Claude Code では、Legal Leap を claude.ai のコネクタとして接続します。`.claude/agents/source-research.md` の `tools` には、作成者の環境のコネクタ ID（`mcp__671f7d88-…`）が書かれています。自分の環境のツール名と違う場合は書き換えてください。
+- Legal Leap がなくても、公式サイトの Web 検索で調査できます。
+- API キーなどの認証情報は、リポジトリに書き込まないでください。
+
+### 4. 動作確認
 
 ```bash
 uv run python main.py
@@ -161,11 +177,11 @@ Codexは4つのサブエージェントを順番に実行します。
 
 ### output/03_sources.md：法源調査
 
-各論点に関連する条文・判例・ガイドライン・行政資料の調査結果です。引用元が明示されています。
+各論点に関連する条文・判例・ガイドライン・行政資料の調査結果です。法源ごとに出典URL・確認日・確認状況（原文確認済み／二次資料のみ／未確認）が記載されます。判例・告示・ガイドラインは、Legal Leapと、裁判所・所管官庁の公式サイトのWeb検索で確認します。Legal Leapが使えない場合はWeb検索だけで調べます。検索語は外部サービスに送信されるため、案件の固有情報は使わない指示にしています。
 
 ### output/04_analysis.md：リスク分析
 
-法源と事実を照合した評価軸ごとのリスク判定表です。リスク程度（高・中・低）と判断理由が記載されています。
+法源と事実を照合した評価軸ごとのリスク判定表です。リスク程度（高・中・低）、根拠とした法源の確認状況、判断理由が記載されています。原文を確認できていない法源に基づく判定には「暫定」と付きます。
 
 ---
 
@@ -178,8 +194,10 @@ legal-research/
 ├── README.md                  # このファイル
 ├── .claude/
 │   ├── skills/
-│   │   └── legal-research-flow/
-│   │       └── SKILL.md       # Claude Code用の調査フロー
+│   │   ├── legal-research-flow/
+│   │   │   └── SKILL.md       # Claude Code用の調査フロー
+│   │   └── wiki-feedback/
+│   │       └── SKILL.md       # 匿名化してwikiに残す手順
 │   └── agents/
 │       ├── fact-structuring.md   # 事実整理エージェントの定義
 │       ├── issue-spotting.md     # 論点抽出エージェントの定義
@@ -187,14 +205,18 @@ legal-research/
 │       └── legal-analysis.md     # リスク分析エージェントの定義
 ├── .agents/
 │   └── skills/
-│       └── legal-research-flow/
-│           └── SKILL.md       # Codex用の調査フロー
+│       ├── legal-research-flow/
+│       │   └── SKILL.md       # Codex用の調査フロー
+│       └── wiki-feedback/
+│           └── SKILL.md       # 匿名化してwikiに残す手順（Codex用）
 ├── .codex/
 │   └── agents/
 │       ├── fact-structuring.toml
 │       ├── issue-spotting.toml
 │       ├── source-research.toml
 │       └── legal-analysis.toml
+├── scripts/
+│   └── check_wiki_leaks.py    # wiki用の下書きに固有情報が残っていないかの点検
 └── output/                    # 生成されるレポート（実行ごとに上書き）
     ├── 01_fact.md
     ├── 02_issues.md
@@ -206,6 +228,7 @@ legal-research/
 
 ## 注意事項
 
-- 新しいリサーチを開始すると、前回の `output/` フォルダは自動的に削除されます
+- 新しいリサーチを開始すると、前回の `output/` フォルダは削除されます。wikiへの還流が済んでいない成果物が残っている場合や、還流の後に成果物が変わっている場合は、削除前に確認します
+- 「wikiに残して」と依頼すると、再利用できる知見を匿名化した下書きを論点ごとに分けて（`output/05_wiki_notes/`）作り、承認後にObsidian wikiの `raw/` へ保存します
 - 過去のレポートを保存したい場合は、実行前に `output/` フォルダを別の場所にコピーしてください
 - 本システムの出力はリサーチ補助を目的としており、最終的な法的判断は必ず弁護士等の専門家に確認してください
