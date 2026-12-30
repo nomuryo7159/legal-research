@@ -4,18 +4,50 @@ Usage: python3 scripts/check_wiki_leaks.py [IDENTIFIERS_FILE] [NOTES_DIR]
 
 Exit codes: 0 = no match, 1 = match found, 2 = the check could not run.
 Text is compared after NFKC normalization and case folding, ignoring
-whitespace, so full-width/half-width variants and line breaks do not hide a match.
+whitespace, invisible characters and Markdown markers, so full-width/half-width
+variants, line breaks and formatting do not hide a match. Each note is checked
+both as written and with link targets removed.
 """
 
+import re
 import sys
 import unicodedata
 from pathlib import Path
+
+MARKDOWN_MARKERS = set("*_~`[]\\")
+LINK_TARGET = re.compile(r"\]\([^)]*\)")
+
+
+def is_ignored(ch):
+    code = ord(ch)
+    return (
+        ch.isspace()
+        or ch in MARKDOWN_MARKERS
+        or unicodedata.category(ch) in ("Cf", "Cc")
+        or 0xFE00 <= code <= 0xFE0F  # variation selectors
+        or 0xE0100 <= code <= 0xE01EF  # ideographic variation selectors
+    )
 
 
 def normalize(text):
     folded = unicodedata.normalize("NFKC", text).casefold()
     folded = unicodedata.normalize("NFKC", folded)
-    return "".join(ch for ch in folded if not ch.isspace())
+    return "".join(ch for ch in folded if not is_ignored(ch))
+
+
+def find_terms(text, terms):
+    """Yield (line number, term) for every identifier found in the text."""
+    body = ""
+    line_of = []
+    for number, line in enumerate(text.splitlines(), 1):
+        part = normalize(line)
+        body += part
+        line_of += [number] * len(part)
+    for key, term in terms.items():
+        start = body.find(key)
+        while start != -1:
+            yield line_of[start], term
+            start = body.find(key, start + 1)
 
 
 def fail(message):
@@ -36,7 +68,14 @@ def main(argv):
     except (OSError, UnicodeDecodeError) as error:
         return fail(f"cannot read input: {error}")
 
-    terms = {normalize(line): line.strip() for line in lines if normalize(line)}
+    terms = {}
+    for line in lines:
+        if not line.strip():
+            continue
+        key = normalize(line)
+        if not key:
+            return fail(f"identifier has no comparable characters: {line.strip()}")
+        terms[key] = line.strip()
     if not terms:
         return fail(f"no identifiers listed in {ids_path}")
     if not notes:
@@ -45,21 +84,16 @@ def main(argv):
     found = False
     for path in notes:
         name = normalize(str(path.relative_to(notes_dir)))
-        body = ""
-        line_of = []
-        for number, line in enumerate(texts[path].splitlines(), 1):
-            part = normalize(line)
-            body += part
-            line_of += [number] * len(part)
         for key, term in terms.items():
             if key in name:
                 found = True
                 print(f"{path}: file name contains: {term}")
-            start = body.find(key)
-            while start != -1:
-                found = True
-                print(f"{path}:{line_of[start]}: {term}")
-                start = body.find(key, start + 1)
+        hits = set()
+        for text in (texts[path], LINK_TARGET.sub("]", texts[path])):
+            hits.update(find_terms(text, terms))
+        for number, term in sorted(hits):
+            found = True
+            print(f"{path}:{number}: {term}")
 
     print(f"checked {len(notes)} notes against {len(terms)} identifiers: {'MATCH FOUND' if found else 'no match'}")
     return 1 if found else 0
